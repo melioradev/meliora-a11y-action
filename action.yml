@@ -1,0 +1,149 @@
+name: Meliora accessibility check
+description: axe (WCAG 2.1 AA) in light and dark color schemes, keyboard reachability and reflow at 200% text and 320px, with a readable report.
+author: Meliora Novotech Ltd
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  urls:
+    description: Pages to check, one per line (or separated by spaces). Full URLs, or paths resolved against base-url. Defaults to "/" when base-url is set.
+    required: false
+    default: ''
+  base-url:
+    description: Where the site runs, for example http://127.0.0.1:8080.
+    required: false
+    default: ''
+  start:
+    description: Shell command that starts the site, run in working-directory. The action waits until the first URL answers and stops the command at the end.
+    required: false
+    default: ''
+  start-timeout:
+    description: Seconds to wait for the site to answer after start.
+    required: false
+    default: '60'
+  working-directory:
+    description: Directory to run the start command in and to write the report to.
+    required: false
+    default: '.'
+  browsers:
+    description: chromium, firefox and/or webkit.
+    required: false
+    default: chromium
+  checks:
+    description: Any of axe-light, axe-dark, keyboard, reflow ("axe" means both axe checks).
+    required: false
+    default: axe-light axe-dark keyboard reflow
+  tags:
+    description: axe tags to check.
+    required: false
+    default: wcag2a wcag2aa wcag21a wcag21aa
+  disable-rules:
+    description: axe rule ids to skip.
+    required: false
+    default: ''
+  exclude:
+    description: CSS selectors to leave out of every check, one per line (third-party widgets, for example).
+    required: false
+    default: ''
+  wait-for:
+    description: CSS selector of an element that must be visible before a page is checked.
+    required: false
+    default: ''
+  wait-until:
+    description: JavaScript expression that must be true in the page before it is checked.
+    required: false
+    default: ''
+  block:
+    description: URL patterns (globs) whose requests are aborted, one per line, for example **/analytics.js.
+    required: false
+    default: ''
+  reflow:
+    description: Reflow cases as width@text-size%, separated by spaces.
+    required: false
+    default: 1280@200 320@100
+  timeout:
+    description: Seconds allowed for each page load or wait.
+    required: false
+    default: '30'
+  report-dir:
+    description: Where report.md and report.json are written, relative to working-directory.
+    required: false
+    default: a11y-report
+  fail:
+    description: Fail the step when a check fails. Set to false to only report.
+    required: false
+    default: 'true'
+
+outputs:
+  failures:
+    description: Number of checks that failed.
+    value: ${{ steps.check.outputs.failures }}
+  report:
+    description: Path of the Markdown report.
+    value: ${{ steps.check.outputs.report }}
+  json:
+    description: Path of the JSON report.
+    value: ${{ steps.check.outputs.json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install the checker
+      id: install
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: |
+        if ! node -e 'process.exit(+process.versions.node.split(".")[0] >= 20 ? 0 : 1)' 2>/dev/null; then
+          echo "::error title=Meliora accessibility check::Node.js 20 or later is needed. Add actions/setup-node before this step."
+          exit 1
+        fi
+        npm ci --omit=dev --no-audit --no-fund --loglevel=error
+        list=$(echo "$BROWSERS" | tr ',' ' ' | xargs -n1 | tr 'A-Z' 'a-z' | sort -u | xargs)
+        echo "browsers=$list" >> "$GITHUB_OUTPUT"
+        echo "playwright=$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+
+    - name: Cache browsers
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: meliora-a11y-${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.install.outputs.playwright }}-${{ steps.install.outputs.browsers }}
+
+    - name: Install browsers
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        BROWSERS: ${{ steps.install.outputs.browsers }}
+      run: |
+        if [ "$CACHE_HIT" = "true" ]; then
+          npx playwright install-deps $BROWSERS
+        else
+          npx playwright install --with-deps $BROWSERS
+        fi
+
+    - name: Check accessibility
+      id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MELIORA_A11Y_URLS: ${{ inputs.urls }}
+        MELIORA_A11Y_BASE_URL: ${{ inputs.base-url }}
+        MELIORA_A11Y_START: ${{ inputs.start }}
+        MELIORA_A11Y_START_TIMEOUT: ${{ inputs.start-timeout }}
+        MELIORA_A11Y_BROWSERS: ${{ inputs.browsers }}
+        MELIORA_A11Y_CHECKS: ${{ inputs.checks }}
+        MELIORA_A11Y_TAGS: ${{ inputs.tags }}
+        MELIORA_A11Y_DISABLE_RULES: ${{ inputs.disable-rules }}
+        MELIORA_A11Y_EXCLUDE: ${{ inputs.exclude }}
+        MELIORA_A11Y_WAIT_FOR: ${{ inputs.wait-for }}
+        MELIORA_A11Y_WAIT_UNTIL: ${{ inputs.wait-until }}
+        MELIORA_A11Y_BLOCK: ${{ inputs.block }}
+        MELIORA_A11Y_REFLOW: ${{ inputs.reflow }}
+        MELIORA_A11Y_TIMEOUT: ${{ inputs.timeout }}
+        MELIORA_A11Y_REPORT_DIR: ${{ inputs.report-dir }}
+        MELIORA_A11Y_FAIL: ${{ inputs.fail }}
+      run: node "$GITHUB_ACTION_PATH/src/cli.mjs"

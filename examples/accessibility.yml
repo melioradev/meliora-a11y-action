@@ -1,0 +1,38 @@
+# Copy to .github/workflows/accessibility.yml in your repository.
+# This one starts the site with a command; to check a site that is already online, drop `start` and set
+# `base-url` to its address.
+name: Accessibility
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  a11y:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: melioradev/meliora-a11y-action@v0
+        with:
+          start: npm run dev
+          base-url: http://127.0.0.1:8787
+          urls: |
+            /
+            /accessibility/
+            /accessibility/he/
+          # Optional: the page is ready once its contact form has loaded its settings.
+          wait-until: "!document.querySelector('#verification-status') || document.querySelector('#verification-status').textContent !== 'Checking form availability…'"
+          # Optional: a third-party widget you don't control.
+          exclude: '#turnstile'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11y-report
+          path: a11y-report/
+          retention-days: 14

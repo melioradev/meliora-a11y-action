@@ -1,0 +1,60 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm test
+        env:
+          MELIORA_TEST_BROWSERS: chromium,firefox,webkit
+
+  # The action itself, as another repository would use it.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pages that pass
+        uses: ./
+        with:
+          start: node tests/fixtures/server.mjs 8799
+          base-url: http://127.0.0.1:8799
+          urls: |
+            /good.html
+            /he.html
+          browsers: chromium firefox webkit
+          report-dir: a11y-report/pass
+      - name: Pages that fail, reported without failing the step
+        id: failing
+        uses: ./
+        with:
+          start: node tests/fixtures/server.mjs 8799
+          base-url: http://127.0.0.1:8799
+          urls: /keyboard.html /dark.html /reflow.html
+          fail: false
+          report-dir: a11y-report/fail
+      - name: The failing pages were caught
+        env:
+          FAILURES: ${{ steps.failing.outputs.failures }}
+        run: test "$FAILURES" -ge 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11y-report
+          path: a11y-report/
+          retention-days: 7
