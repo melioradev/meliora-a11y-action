@@ -8,11 +8,18 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run check
@@ -24,11 +31,11 @@ jobs:
   # The action itself, as another repository would use it.
   action:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
+          persist-credentials: false
       - name: Pages that pass
         uses: ./
         with:
@@ -37,6 +44,7 @@ jobs:
           urls: |
             /good.html
             /he.html
+            /patterns.html
           browsers: chromium firefox webkit
           report-dir: a11y-report/pass
       - name: Pages that fail, reported without failing the step
@@ -52,7 +60,7 @@ jobs:
         env:
           FAILURES: ${{ steps.failing.outputs.failures }}
         run: test "$FAILURES" -ge 4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: a11y-report
