@@ -1,6 +1,6 @@
 # Copy to .github/workflows/accessibility.yml in your repository.
-# This one starts the site with a command; to check a site that is already online, drop `start` and set
-# `base-url` to its address.
+# This one starts the site with a command. To check a site that is already online, remove `start` and the steps before
+# the check, and set `base-url` to its address.
 name: Accessibility
 on:
   push:
@@ -11,26 +11,29 @@ permissions:
 jobs:
   a11y:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
           cache: npm
       - run: npm ci
       - uses: melioradev/meliora-a11y-action@v0
         with:
           start: npm run dev
-          base-url: http://127.0.0.1:8787
+          base-url: http://127.0.0.1:8080
           urls: |
             /
-            /accessibility/
-            /accessibility/he/
-          # Optional: the page is ready once its contact form has loaded its settings.
-          wait-until: "!document.querySelector('#verification-status') || document.querySelector('#verification-status').textContent !== 'Checking form availability…'"
+            /about/
+            /contact/
+          # Optional: say when a page is ready, if it loads something after it opens.
+          # wait-until: "document.querySelector('#menu')?.dataset.ready === 'true'"
           # Optional: a third-party widget you don't control.
-          exclude: '#turnstile'
-      - uses: actions/upload-artifact@v4
+          # exclude: '#chat-widget'
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: a11y-report

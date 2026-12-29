@@ -1,27 +1,46 @@
+<p align="center">
+  <img src="docs/favicon.png" width="72" height="72" alt="">
+</p>
+
 <h1 align="center">Meliora Accessibility Check</h1>
 
 <p align="center">
-  Accessibility checks for every push, as a GitHub Action or a command.<br>
-  axe in light and dark color schemes · keyboard reachability · reflow at 200% text and 320px · a readable report.
+  Checks the accessibility of your pages on every push. A GitHub Action, and a command.<br>
+  axe in light and dark mode · the whole page with the Tab key · 200% text and 320px · a report you can read.
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
+  <a href="https://www.npmjs.com/package/meliora-a11y-action"><img src="https://img.shields.io/npm/v/meliora-a11y-action?color=2557b4&label=npm" alt="npm version"></a>
+  <a href="https://github.com/melioradev/meliora-a11y-action/actions/workflows/test.yml"><img src="https://github.com/melioradev/meliora-a11y-action/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+</p>
+
+<p align="center">
+  <code>uses: melioradev/meliora-a11y-action@v0</code>
+</p>
+
+<p align="center">
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#what-it-checks">What it checks</a> ·
   <a href="#inputs">Inputs</a> ·
   <a href="#run-it-on-your-computer">Run it on your computer</a> ·
   <a href="#license">License</a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/job-summary.png" width="840" alt="The report of a run: a table with five pages and five checks, where two pages pass everything and three have problems. Below it, each problem with the element it was found on.">
+</p>
+
 ---
 
 ## Quick start
 
-Add a workflow such as `.github/workflows/accessibility.yml`:
+To check a site that is already online, add this as `.github/workflows/accessibility.yml`:
 
 ```yaml
 name: Accessibility
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   a11y:
     runs-on: ubuntu-latest
@@ -34,13 +53,14 @@ jobs:
             /contact/
 ```
 
-When the site runs from your repository, start it in the job instead (see [examples/accessibility.yml](examples/accessibility.yml)):
+When the site runs from your repository, start it in the job instead:
 
 ```yaml
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
       - run: npm ci
       - uses: melioradev/meliora-a11y-action@v0
         with:
@@ -49,53 +69,36 @@ When the site runs from your repository, start it in the job instead (see [examp
           urls: / /about/ /he/
 ```
 
-The step fails when a check fails, and the job summary shows what failed and where:
+[examples/accessibility.yml](examples/accessibility.yml) is a whole workflow to copy, which also keeps the report. To try it first without GitHub, [run it on your computer](#run-it-on-your-computer).
 
-```
-✗ http://127.0.0.1:8080/ (chromium, en)
-  ✓ axe, light color scheme: passed
-  ✗ axe, dark color scheme: 1 problem
-      color-contrast (serious): Elements must meet minimum color contrast ratio thresholds
-        .note
-          <p class="note">
-          Element has insufficient color contrast of 1.64 (foreground color: #3a3a3a, background color: #121212 …). Expected contrast ratio of 4.5:1
-  ✗ Keyboard: 2 problems
-      not-focusable: Looks operable but cannot be reached with the keyboard
-        #clickable-card  “A card you can only click”
-          shows a pointer cursor but is not focusable
-      focus-not-visible: No visible change when focused with Tab
-        #no-ring  “No focus ring”
-  ✓ Reflow, 1280px wide, 200% text: passed
-  ✗ Reflow, 320px wide: 1 problem
-      horizontal-scroll: The page is 296px wider than the 320px viewport and scrolls sideways
-        body > main > div.fixed-box
-          600px wide, from 16px to 616px.
-```
+The step fails when a check fails. The job summary and the log show what failed, and where:
+
+<p align="center">
+  <img src="docs/screenshots/terminal.png" width="840" alt="The same report in a terminal: each page with its checks, and under a failed check the selector of the element, its text and what is wrong.">
+</p>
 
 ## What it checks
 
-Every page, in a fresh browser each time:
+Every page, in a fresh browser window for each check:
 
 | Check | What it does | WCAG 2.1 |
 |---|---|---|
-| **axe, light color scheme** | [axe-core](https://github.com/dequelabs/axe-core) with the tags `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`. | Most A and AA criteria that can be tested automatically |
-| **axe, dark color scheme** | The same scan with `prefers-color-scheme: dark`, where contrast problems often hide. | |
-| **Keyboard** | Presses Tab through the whole page and reports: elements that look operable but can't get focus (an interactive `role`, an `onclick` attribute or a pointer cursor, with nothing focusable around or inside them); focusable elements Tab never reaches; focus that gets stuck or cycles; and elements that look the same with and without focus. The Tab order is in the report. | 2.1.1, 2.1.2, 2.4.7 |
-| **Reflow** | By default at 1280px wide with text at 200%, and at 320px wide. Fails when the page scrolls sideways (naming the elements that stick out) or when text runs past the edge of the screen, even inside a section with `overflow: hidden`. | 1.4.4, 1.4.10 |
+| **axe, light color scheme** | Runs [axe-core](https://github.com/dequelabs/axe-core) with the tags `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`. | The A and AA criteria that axe can test |
+| **axe, dark color scheme** | The same with `prefers-color-scheme: dark`, where contrast problems often hide. | The same |
+| **Keyboard** | Presses Tab through the whole page. It reports elements that look operable but can't get focus, elements Tab never reaches, focus that gets stuck, and elements that look the same with and without focus. The Tab order is in the report. | 2.1.1, 2.1.2, 2.4.7 |
+| **Reflow** | Opens the page 1280px wide with text at 200%, and 320px wide. It reports a page that scrolls sideways, with the elements that stick out, and text that runs past the edge of the screen. | 1.4.4, 1.4.10 |
 
-**Settled pages.** Each page is checked only once it has settled: the network is quiet, fonts are loaded, your own ready condition is met (`wait-for` or `wait-until`), and no CSS transition or animation is still running. Scanned in the middle of a fade, axe measures contrast against an in-between color and fails at random; this is the fix that made the Meliora site's own tests reliable.
+- **Settled pages:** a page is checked once the network is quiet, fonts are loaded and no transition or animation is still running. In the middle of a fade, axe measures contrast against an in-between color and fails at random. If your page needs more time, say when it is ready with `wait-for` or `wait-until`.
+- **Hebrew and other right-to-left pages** are checked the same way. Reflow looks at both edges, so text that runs off to the left is caught too. The report shows each page's language and direction.
+- **Strict Content-Security-Policy:** nothing is added to the page as an inline script or `<style>`, so the checks work on sites that forbid them.
 
-**Hebrew and other right-to-left pages** are checked the same way. Reflow measures both edges, so text that runs off to the left on an RTL page is caught too, and the report shows each page's language and direction.
-
-**Strict Content-Security-Policy.** Nothing is added to the page as an inline script or `<style>`, so the checks work on sites with a strict CSP and don't change how it behaves.
-
-Automated checks find only part of what people testing the site would. Use this to keep known problems from coming back, alongside testing with a keyboard and a screen reader.
+Automated checks find only part of the problems that people testing the site would. Use this to keep known problems from coming back, and test with a keyboard and a screen reader as well.
 
 ## Inputs
 
 | Input | Default | |
 |---|---|---|
-| `urls` | `/` | Pages to check, one per line or separated by spaces. Full URLs, or paths resolved against `base-url`. |
+| `urls` | | Pages to check, one per line or separated by spaces. Full URLs, or paths under `base-url`. Without it, `base-url` itself is checked. |
 | `base-url` | | Where the site runs, such as `http://127.0.0.1:8080` or `https://staging.example.com`. |
 | `start` | | Shell command that starts the site. The action waits until the first URL answers, and stops the command at the end. |
 | `start-timeout` | `60` | Seconds to wait for the site to answer. |
@@ -109,51 +112,64 @@ Automated checks find only part of what people testing the site would. Use this 
 | `wait-until` | | JavaScript expression that must be true in the page before it is checked, such as `window.appReady === true`. |
 | `block` | | URL patterns whose requests are aborted, one per line, such as `**/analytics.js` or `https://www.googletagmanager.com/**`. |
 | `reflow` | `1280@200 320@100` | Reflow cases as width in px `@` text size in %. `375@200` adds a phone with large text. |
-| `timeout` | `30` | Seconds allowed for each page load or wait. |
-| `report-dir` | `a11y-report` | Where `report.md` and `report.json` are written. |
+| `timeout` | `30` | Seconds allowed for each page load or wait. A whole check gets ten times as long. |
+| `report-dir` | `a11y-report` | Where `report.md` and `report.json` are written, inside `working-directory`. |
 | `fail` | `true` | `false` reports problems without failing the step. |
 
-Outputs: `failures` (number of failed checks), `report` (path of `report.md`) and `json` (path of `report.json`).
+**Outputs:** `failures` (number of failed checks), `report` (path of `report.md`) and `json` (path of `report.json`).
 
-The action needs Node.js 20 or later on the runner (`ubuntu-latest` has it; `actions/setup-node` works too) and a Linux runner. It installs Playwright and the browsers it needs, and caches the browsers between runs. To keep the report, upload `a11y-report/` with `actions/upload-artifact`.
+**The runner:** Linux with Node.js 20 or later, such as `ubuntu-latest`. The action installs Playwright and the browsers it needs, and keeps the browsers in the cache for the next run.
 
-**Pin the version.** `@v0` follows the latest 0.x release. For a fixed version, use `@v0.1.0` or a commit SHA.
-
-### Text at 200%
-
-Browsers in CI have no text-only zoom, so the check sets every element's font size to its computed size times two (or the size in the `reflow` case), which is what text-only zoom in a browser does. Text inside SVG images is left as it is.
-
-### Keyboard check details
-
-- Radio buttons with the same name count as one Tab stop, as browsers treat them.
-- Hidden elements, closed `<details>`, `inert` and `aria-hidden` parts of the page are not expected to be reachable.
-- Focus moving into an iframe counts as one stop; what's inside a cross-origin iframe can't be checked.
-- A focus indicator is anything that changes on focus: outline, border, shadow, background, text color, underline, size or position, on the element, its `::before`/`::after`, or its two closest ancestors.
+**The version:** `@v0` follows the latest 0.x release. For a fixed version, use `@v0.1.0` or a commit SHA.
 
 ## The report
 
-- **The log:** every page and check, with each problem's selector, text and how to fix it.
-- **The job summary:** a table of pages and checks, the problems, and each page's Tab order.
-- **Annotations** on the workflow run for each failed check.
-- **`a11y-report/report.md` and `report.json`:** the same, for artifacts or other tools.
+- **The log:** every page and check, with each problem's selector, its text and what is wrong.
+- **The job summary:** a table of pages and checks, the problems, notes, and each page's Tab order.
+- **Annotations** on the workflow run for failed checks (GitHub shows the first ten of a step).
+- **Files:** `report.md` and `report.json` in `a11y-report/`, for `actions/upload-artifact` or other tools.
+
+**What is left out of it:** what form fields contain, user names and passwords in addresses, the `start` command, and URL parameters and attributes whose names say they are a key (`token`, `api_key`, `session`…). The rest of the HTML of an element with a problem is quoted. So for pages that show private data, treat the report as you would a screenshot of them.
 
 ## Run it on your computer
 
+It needs Node.js 20 or later. The first line downloads the browser, once:
+
 ```sh
 npx playwright@1.64.0 install chromium
-npx github:melioradev/meliora-a11y-action --base-url http://127.0.0.1:8080 / /about/ /he/
+npx meliora-a11y-action --base-url http://127.0.0.1:8080 / /about/ /he/
 ```
 
-Or from a checkout:
+It can start the site too:
 
 ```sh
-npm ci
-npx playwright install chromium
-node src/cli.mjs --start "npm run dev" --base-url http://127.0.0.1:8080 / /about/
-node src/cli.mjs --help
+npx meliora-a11y-action --start "npm run dev" --base-url http://127.0.0.1:8080 / /about/
+npx meliora-a11y-action --help
 ```
 
-Every input is also a flag (`--wait-until`, `--exclude`, `--browsers firefox`…), and `--no-fail` reports without a failing exit code. When the site already answers at the address, `--start` doesn't start a second copy.
+In a project, `npm install --save-dev meliora-a11y-action` adds the command `meliora-a11y` for your npm scripts. To run the latest code instead of the npm package, use `npx github:melioradev/meliora-a11y-action` with the same options.
+
+Every input is also an option (`--wait-until`, `--exclude`, `--browsers firefox`…). `--no-fail` reports without a failing exit code. When the site already answers at the address, `--start` doesn't start a second copy. The exit code is 0 when every check passes, 1 when one fails, and 2 when the checks could not start.
+
+## Details
+
+### Text at 200%
+
+Browsers in CI have no text-only zoom, so the check sets every element's font size to its computed size times two (or the size in the `reflow` case), as text-only zoom in a browser does. Text inside SVG images is left as it is.
+
+Two things are not reported: decoration that sticks out of a page that can't scroll sideways (`overflow-x: hidden`), and text that the site shortens with an ellipsis on purpose.
+
+### Keyboard
+
+- **Looks operable** means an interactive `role`, an `onclick` attribute or a pointer cursor, on an element that isn't part of a control and has nothing focusable inside it. A click handler added by a script leaves no trace, so without a pointer cursor it isn't found.
+- **A focus indicator** is anything that changes on focus: outline, border, shadow, background, text color, underline, size or position. It may be on the element, inside it, on its `::before` or `::after`, on its two closest ancestors, or, for a form field, on its label or the elements after it. The text cursor in a text field counts too.
+- **Radio buttons** with the same name count as one Tab stop, as browsers treat them.
+- **Hidden parts** of the page, closed `<details>`, and `inert` or `aria-hidden` parts are not expected to be reachable. While a modal dialog is open, neither is the page behind it, and the report says so.
+- **An iframe** counts as one stop. Tab goes through it, but what's inside isn't reported.
+
+### When the start command doesn't stop
+
+The command and everything it starts run as one group, also when it ends with `&`. At the end the group is asked to stop, and after three seconds it is made to.
 
 ## Development
 
@@ -163,20 +179,23 @@ npx playwright install chromium firefox webkit
 npm run check                                    # syntax check
 npm test                                         # Chromium
 MELIORA_TEST_BROWSERS=chromium,firefox,webkit npm test
-node tests/fixtures/server.mjs 8799              # the test pages, at http://127.0.0.1:8799/good.html
+npm run serve                                    # the test pages, at http://127.0.0.1:8799/good.html
+npm run screenshots                              # the pictures in docs/screenshots/, from a real run
 ```
 
-The tests run the command-line tool against pages in [tests/fixtures](tests/fixtures), served with a strict Content-Security-Policy: pages that pass (English, and Hebrew right to left) and pages with one kind of problem each. The [Test workflow](.github/workflows/test.yml) also runs the action itself, as another repository would.
+The tests run the command against the pages in [tests/fixtures](tests/fixtures), served with a strict Content-Security-Policy: pages that pass, in English and in Hebrew, and pages with problems. The [Test workflow](.github/workflows/test.yml) also runs the action itself, as another repository would.
+
+Something reported that isn't a problem, or a problem that was missed? Please open an [issue](https://github.com/melioradev/meliora-a11y-action/issues) with the smallest page that shows it.
 
 ## License
 
 **MIT with visible attribution:** see [LICENSE](LICENSE).
 
 - You may use, copy, modify and redistribute it, including in commercial products, for free.
-- Reports it produces, or a modified version produces, must show **"Made by Meliora Novotech Ltd"** with working links to <https://melioranovotech.com> and to this repository. The unmodified tool already ends every report with this line.
-- Checking your website with it doesn't require any credit on the website.
+- Reports it produces, or a modified version produces, must show **"Made by [Meliora](https://melioranovotech.com)"** (or a translation).
+- The unmodified tool already ends every report with this line, and checking your website with it doesn't require any credit on the website.
 - Passing these checks doesn't by itself make a site accessible or compliant with IS 5568, the WCAG or any law. This is not legal advice.
 
 ---
 
-<p align="center">Made by <a href="https://melioranovotech.com">Meliora Novotech Ltd</a></p>
+<p align="center">Made by <a href="https://melioranovotech.com">Meliora</a></p>
