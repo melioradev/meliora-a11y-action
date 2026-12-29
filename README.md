@@ -133,7 +133,7 @@ Automated checks find only part of the problems that people testing the site wou
 
 ## Run it on your computer
 
-It needs Node.js 20 or later. The first line downloads the browser, once:
+It needs Node.js 20 or later. (On Node.js 20, npm warns that axe's own package asks for 22.12. The checks run on both.) The first line downloads the browser, once:
 
 ```sh
 npx playwright@1.64.0 install chromium
@@ -149,7 +149,7 @@ npx meliora-a11y-action --help
 
 In a project, `npm install --save-dev meliora-a11y-action` adds the command `meliora-a11y` for your npm scripts. To run the latest code instead of the npm package, use `npx github:melioradev/meliora-a11y-action` with the same options.
 
-Every input is also an option (`--wait-until`, `--exclude`, `--browsers firefox`…). `--no-fail` reports without a failing exit code. When the site already answers at the address, `--start` doesn't start a second copy. The exit code is 0 when every check passes, 1 when one fails, and 2 when the checks could not start.
+Every input except `working-directory` is also an option (`--wait-until`, `--exclude`, `--browsers firefox`…), and `--help` lists a few more. `--no-fail` reports without a failing exit code. When the site already answers at the address, `--start` doesn't start a second copy. The exit code is 0 when every check passes, 1 when one fails, and 2 when the checks could not start.
 
 ## Details
 

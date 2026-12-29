@@ -2,12 +2,14 @@
 // Browsers: MELIORA_TEST_BROWSERS (default chromium), e.g. MELIORA_TEST_BROWSERS=chromium,firefox,webkit npm test
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {execFile, spawn} from 'node:child_process';
+import {execFile, execFileSync, spawn} from 'node:child_process';
+import {createServer} from 'node:https';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {serve} from './fixtures/server.mjs';
+import {reachable} from '../src/server.mjs';
 
 const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
 const browsers = process.env.MELIORA_TEST_BROWSERS || 'chromium';
@@ -261,6 +263,18 @@ test('a site that stops by itself: its last output is shown', async () => {
   const {code, stdout} = await check(['--base-url', `http://127.0.0.1:${port}`, '--start', start, '/good.html', '/he.html', '--concurrency', '1', '--browsers', 'chromium']);
   assert.equal(code, 1);
   assert.match(stdout, /The site stopped by itself during the checks\. Its last output:\n(.*\n)*out of memory/);
+});
+
+test('--ignore-https-errors also counts while waiting for the site', async t => {
+  const key = path.join(dir, 'key.pem'), cert = path.join(dir, 'cert.pem');
+  try { execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1'], {stdio: 'ignore'}); } catch { t.skip('needs openssl'); return; }
+  const secure = createServer({key: await readFile(key), cert: await readFile(cert)}, (request, response) => response.end('ok'));
+  await new Promise(resolve => secure.listen(0, '127.0.0.1', resolve));
+  const url = `https://127.0.0.1:${secure.address().port}/`;
+  try {
+    assert.equal(await reachable(url), false);
+    assert.equal(await reachable(url, {ignoreHttpsErrors: true}), true);
+  } finally { secure.close(); }
 });
 
 test('addresses: commas inside them, a base address with a path, duplicates', async () => {
