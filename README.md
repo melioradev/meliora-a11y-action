@@ -90,6 +90,7 @@ Every page, in a fresh browser window for each check:
 
 - **Settled pages:** a page is checked once the network is quiet, fonts are loaded and no transition or animation is still running (it waits up to five seconds for the network, and five more for the rest). In the middle of a fade, axe measures contrast against an in-between color and fails at random. If your page needs more time, say when it is ready with `wait-for` or `wait-until`.
 - **Hebrew and other right-to-left pages** are checked the same way. Reflow looks at both edges, so text that runs off to the left is caught too. The report shows each page's language and direction.
+- **WebKit** draws a button without a background or border of its own in a color that can't be read from the page. If axe reports the contrast of its text there, the report has a note instead of a problem. Check the page in `chromium` as well to have it measured.
 - **Strict Content-Security-Policy:** nothing is added to the page as an inline script or `<style>`, so the checks work on sites that forbid them.
 
 Automated checks find only part of the problems that people testing the site would. Use this to keep known problems from coming back, and test with a keyboard and a screen reader as well.

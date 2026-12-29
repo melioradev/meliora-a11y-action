@@ -8,8 +8,10 @@ import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import * as playwright from 'playwright';
 import {serve} from './fixtures/server.mjs';
 import {reachable} from '../src/server.mjs';
+import {onNativeButton} from '../src/checks.mjs';
 
 const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
 const browsers = process.env.MELIORA_TEST_BROWSERS || 'chromium';
@@ -42,6 +44,8 @@ function check(args, env = {}) {
 }
 const results = (report, check) => report.results.filter(r => r.check === check);
 const ids = r => r.findings.map(f => f.id).sort();
+// What a failed test prints: enough to understand a browser that isn't at hand.
+const details = r => `${r.browser}: ${JSON.stringify({error: r.error, stops: r.meta.stops?.map(s => s.target), findings: r.findings.map(f => [f.id, f.items.map(i => `${i.target} ${i.detail || ''}`)]), notes: r.warnings}, null, 1)}`;
 
 test('good pages pass every check, in English and in Hebrew (RTL)', async () => {
   const {code, report, stdout} = await check(['good.html', 'he.html']);
@@ -122,17 +126,69 @@ test('keyboard: starts at the top with autofocus and with a #part in the address
 test('keyboard: with a modal dialog open, only the dialog is checked, and the report says so', async () => {
   const {code, report, md, stdout} = await check(['modal.html', '--checks', 'keyboard']);
   assert.equal(code, 0, stdout);
-  for (const r of results(report, 'keyboard')) assert.deepEqual(r.meta.stops.map(s => s.text), ['Accept', 'Reject'], r.browser);
+  // In WebKit, Tab also stops on an open <dialog> itself (HTMLDialogElement::supportsFocus). That is no problem of the page.
+  for (const r of results(report, 'keyboard')) assert.deepEqual(r.meta.stops.map(s => s.text), ['Accept', 'Reject', ...(r.browser === 'webkit' ? ['Cookies'] : [])], details(r));
   assert.match(md, /### Notes\n\n- `\/modal\.html` · \w+ · Keyboard: A modal dialog was open/);
 });
 
-test('keyboard: click-only elements inside <main tabindex="-1">, dropped focus, and a trap at the end of the page', async () => {
+test('keyboard: click-only elements inside <main tabindex="-1">, and dropped focus', async () => {
   const {report} = await check(['missed.html', '--checks', 'keyboard']);
   for (const r of results(report, 'keyboard')) {
     const find = id => r.findings.find(f => f.id === id)?.items.map(i => i.target);
-    assert.deepEqual(find('not-focusable'), ['#card-in-main', '#no-href'], r.browser);
-    assert.deepEqual(find('unreachable'), ['#drops-focus'], r.browser);
-    assert.deepEqual(find('keyboard-trap'), ['#editor'], r.browser);
+    assert.deepEqual(find('not-focusable'), ['#card-in-main', '#no-href'], details(r));
+    // After blur(), WebKit's next Tab starts at the top of the page again, so there nobody gets past the element that drops focus.
+    assert.deepEqual(find('unreachable'), ['#drops-focus', ...(r.browser === 'webkit' ? ['#last'] : [])], details(r));
+    assert.equal(find('keyboard-trap'), undefined, details(r));
+  }
+});
+
+test('keyboard: a trap at the end of the page is not taken for the end', async () => {
+  const {report} = await check(['trap-at-end.html', '--checks', 'keyboard']);
+  for (const r of results(report, 'keyboard')) assert.deepEqual(r.findings.map(f => [f.id, f.items[0].target]), [['keyboard-trap', '#editor']], details(r));
+});
+
+// The page has no background of its own either: its heading must not be measured against white in the dark color scheme.
+test('axe: the text of a button that WebKit draws itself is a note, not a problem', async () => {
+  const {report} = await check(['native.html', '--checks', 'axe-dark']);
+  for (const r of results(report, 'axe-dark')) {
+    const webkit = r.browser === 'webkit';
+    assert.deepEqual(r.findings.map(f => f.id), ['color-contrast'], details(r));
+    // Without its border, WebKit really draws the light grey under the white text.
+    assert.deepEqual(r.findings[0].items.map(i => i.target).sort(), [...(webkit ? ['#flat'] : []), '#part'], details(r));
+    assert.equal(r.warnings.length, webkit ? 1 : 0, details(r));
+    if (webkit) assert.match(r.warnings[0], /WebKit draws .*: #plain, #inside\.$/);
+  }
+  // The reason for that note, on the screen itself. If this fails in WebKit, its colors can be read now and the note can go.
+  for (const name of browsers.split(',')) {
+    const browser = await playwright[name].launch();
+    try {
+      const page = await browser.newPage({colorScheme: 'dark'});
+      await page.goto(base + '/native.html');
+      const native = await Promise.all(['#plain', '#inside', '#flat', '#part'].map(selector => onNativeButton(page, [selector])));
+      assert.deepEqual(native, [true, true, false, false], name);
+      // The same button inside a component, and in a frame.
+      await page.evaluate(() => new Promise(resolve => {
+        document.body.append(document.createElement('x-host'));
+        document.querySelector('x-host').attachShadow({mode: 'open'}).append(document.createElement('button'));
+        document.body.append(Object.assign(document.createElement('iframe'), {src: 'native.html', onload: resolve}));
+      }));
+      assert.deepEqual([await onNativeButton(page, [['x-host', 'button']]), await onNativeButton(page, ['iframe', '#plain']), await onNativeButton(page, ['iframe', '#flat'])], [true, true, false], name);
+      const colors = {};
+      for (const id of ['plain', 'flat']) {
+        const png = (await page.locator('#' + id).screenshot()).toString('base64');
+        colors[id] = await page.evaluate(async ([data, selector]) => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + data;
+          await image.decode();
+          const canvas = Object.assign(document.createElement('canvas'), {width: image.width, height: image.height}).getContext('2d');
+          canvas.drawImage(image, 0, 0);
+          const drawn = [...canvas.getImageData(8, Math.round(image.height / 2), 1, 1).data].slice(0, 3);
+          return {drawn: `rgb(${drawn.join(', ')})`, told: getComputedStyle(document.querySelector(selector)).backgroundColor};
+        }, [png, '#' + id]);
+      }
+      const same = ({drawn, told}) => drawn === told;
+      assert.deepEqual([same(colors.plain), same(colors.flat)], [name !== 'webkit', true], `${name}: ${JSON.stringify(colors)}`);
+    } finally { await browser.close(); }
   }
 });
 

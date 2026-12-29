@@ -1,0 +1,5 @@
+:root { color-scheme: light dark; }
+button { padding: 1rem; }
+.moving { transition: all 1s; }
+#flat { border: 0; }
+#part { background: #c0c0c0; }

@@ -167,7 +167,15 @@ function installHelpers(exclude) {
 
 /* ---------- axe ---------- */
 
-export async function axeCheck(page, opts) {
+export async function axeCheck(page, opts, browser) {
+  // Where a page sets no background, axe takes it for white. With "color-scheme: dark" the browser draws it dark: say so.
+  await page.evaluate(() => {
+    const html = document.documentElement;
+    const bare = el => { const {backgroundColor, backgroundImage} = getComputedStyle(el); return backgroundColor === 'rgba(0, 0, 0, 0)' && backgroundImage === 'none'; };
+    if (![html, document.body].every(el => !el || bare(el))) return;
+    html.style.setProperty('transition', 'none', 'important');
+    html.style.setProperty('background-color', 'Canvas', 'important');
+  });
   let builder = new AxeBuilder({page}).withTags(opts.tags);
   for (const selector of opts.exclude) builder = builder.exclude(selector);
   if (opts.disableRules.length) builder = builder.disableRules(opts.disableRules);
@@ -175,7 +183,20 @@ export async function axeCheck(page, opts) {
   // With no rule to run, axe finds nothing: that is not a pass.
   if (![result.passes, result.violations, result.incomplete, result.inapplicable].some(list => list.length)) throw new Error(`No axe rule ran: check tags (${opts.tags.join(' ')}) and disable-rules.`);
   const target = t => (Array.isArray(t) ? t.map(target).join(' >>> ') : String(t));
+  const warnings = [];
+  if (browser === 'webkit') {
+    const unknown = [];
+    for (const v of result.violations.filter(v => v.id.startsWith('color-contrast'))) {
+      const measured = [];
+      for (const n of v.nodes) (await onNativeButton(page, n.target) ? unknown : measured).push(n);
+      v.nodes = measured;
+    }
+    result.violations = result.violations.filter(v => v.nodes.length);
+    const names = [...new Set(unknown.map(n => hideFieldValue(n.target.map(target).join(' >> '), n.html)))];
+    if (names.length) warnings.push(`WebKit draws the background of these buttons itself, in a color that can't be read, so the contrast of their text was not measured: ${names.join(', ')}.`);
+  }
   return {
+    warnings,
     findings: result.violations.map(v => ({
       id: v.id, impact: v.impact, title: v.help, helpUrl: v.helpUrl,
       items: v.nodes.map(n => ({target: hideFieldValue(n.target.map(target).join(' >> '), n.html), html: n.html.length > 200 ? n.html.slice(0, 199) + '…' : n.html,
@@ -183,6 +204,33 @@ export async function axeCheck(page, opts) {
     })),
     meta: {axe: result.testEngine?.version, passes: result.passes.length, incomplete: result.incomplete.length},
   };
+}
+
+// A button without a background or border of its own is drawn by the browser. WebKit then gives scripts a color it doesn't
+// draw: on Linux always #c0c0c0, also in the dark color scheme, where it draws dark grey under white text. Its own colors
+// for the same button with a border or background set by the page are real, and are measured as usual.
+export async function onNativeButton(page, target) {
+  const steps = target.map(step => [step].flat());   // frames, then the element; a step through shadow roots is a list
+  const root = steps.slice(0, -1).reduce((at, step) => at.locator(step.join(' >> ')).contentFrame(), page).locator(':root');
+  return root.evaluate((html, path) => {
+    let el = null;
+    for (const selector of path) el = (el ? el.shadowRoot : html.ownerDocument).querySelector(selector);
+    const button = el.closest('button, input:is([type=button], [type=submit], [type=reset])');
+    if (!button || getComputedStyle(button).appearance === 'none') return false;
+    for (let e = el; e !== button; e = e.parentElement) {
+      const {backgroundColor, backgroundImage} = getComputedStyle(e);
+      if (backgroundColor !== 'rgba(0, 0, 0, 0)' || backgroundImage !== 'none') return false;
+    }
+    const sides = ['top', 'right', 'bottom', 'left'].flatMap(side => ['color', 'style', 'width'].map(what => `border-${side}-${what}`));
+    const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'].map(corner => `border-${corner}-radius`);
+    const look = () => ['background-color', 'background-image', ...sides, ...corners].map(p => getComputedStyle(button).getPropertyValue(p)).join('|');
+    button.style.setProperty('transition', 'none', 'important');
+    const own = look(), inline = button.style.cssText;
+    for (const p of ['background', 'border', 'border-radius']) button.style.setProperty(p, 'revert', 'important');
+    const native = look() === own;
+    button.style.cssText = inline;
+    return native;
+  }, steps.at(-1), {timeout: 2000}).catch(() => false);   // can't tell: keep the problem
 }
 
 /* ---------- keyboard ---------- */

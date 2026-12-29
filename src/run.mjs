@@ -50,7 +50,7 @@ async function runTask(browser, task, opts) {
     for (const pattern of opts.block) await context.route(pattern, route => route.abort('blockedbyclient'));
     const {page, meta} = await openPage(context, task.url, opts);
     let out;
-    if (task.check.startsWith('axe')) out = await axeCheck(page, opts);
+    if (task.check.startsWith('axe')) out = await axeCheck(page, opts, task.browser);
     else if (task.check === 'keyboard') out = await keyboardCheck(page, opts);
     else { await scaleText(page, Number(reflow[2]) / 100); out = await reflowCheck(page, opts); }
     return {status: out.findings.length ? 'fail' : 'pass', findings: out.findings, warnings: out.warnings || [], meta: {...meta, ...out.meta}};
