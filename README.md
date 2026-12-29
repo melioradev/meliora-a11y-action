@@ -88,7 +88,7 @@ Every page, in a fresh browser window for each check:
 | **Keyboard** | Presses Tab through the whole page. It reports elements that look operable but can't get focus, elements Tab never reaches, focus that gets stuck, and elements that look the same with and without focus. The Tab order is in the report. | 2.1.1, 2.1.2, 2.4.7 |
 | **Reflow** | Opens the page 1280px wide with text at 200%, and 320px wide. It reports a page that scrolls sideways, with the elements that stick out, and text that runs past the edge of the screen. | 1.4.4, 1.4.10 |
 
-- **Settled pages:** a page is checked once the network is quiet, fonts are loaded and no transition or animation is still running. In the middle of a fade, axe measures contrast against an in-between color and fails at random. If your page needs more time, say when it is ready with `wait-for` or `wait-until`.
+- **Settled pages:** a page is checked once the network is quiet, fonts are loaded and no transition or animation is still running (it waits up to five seconds for the network, and five more for the rest). In the middle of a fade, axe measures contrast against an in-between color and fails at random. If your page needs more time, say when it is ready with `wait-for` or `wait-until`.
 - **Hebrew and other right-to-left pages** are checked the same way. Reflow looks at both edges, so text that runs off to the left is caught too. The report shows each page's language and direction.
 - **Strict Content-Security-Policy:** nothing is added to the page as an inline script or `<style>`, so the checks work on sites that forbid them.
 
