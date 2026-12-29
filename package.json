@@ -1,23 +1,54 @@
 {
   "name": "meliora-a11y-action",
   "version": "0.1.0",
-  "private": true,
-  "description": "Accessibility checks for CI: axe (WCAG 2.1 AA) in light and dark color schemes, keyboard reachability and reflow at 200% text and 320px. A GitHub Action and a command-line tool.",
-  "keywords": ["accessibility", "a11y", "wcag", "axe", "github-action", "ci", "playwright", "is-5568", "rtl"],
+  "description": "Accessibility checks for every push: axe (WCAG 2.1 AA) in light and dark mode, the Tab key, and reflow at 200% text and 320px. A GitHub Action and a command.",
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "wcag",
+    "axe",
+    "github-action",
+    "ci",
+    "cli",
+    "playwright",
+    "keyboard",
+    "rtl"
+  ],
   "homepage": "https://github.com/melioradev/meliora-a11y-action#readme",
-  "repository": {"type": "git", "url": "git+https://github.com/melioradev/meliora-a11y-action.git"},
-  "bugs": {"url": "https://github.com/melioradev/meliora-a11y-action/issues"},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/melioradev/meliora-a11y-action.git"
+  },
+  "bugs": {
+    "url": "https://github.com/melioradev/meliora-a11y-action/issues"
+  },
   "author": "Meliora Novotech Ltd (https://melioranovotech.com)",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
-  "bin": {"meliora-a11y": "src/cli.mjs"},
-  "engines": {"node": ">=20"},
+  "bin": {
+    "meliora-a11y": "src/cli.mjs"
+  },
+  "files": [
+    "src/",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "check": "node --check src/cli.mjs && node --check src/run.mjs && node --check src/checks.mjs && node --check src/report.mjs && node --check src/server.mjs && node --check tests/fixtures/server.mjs",
-    "test": "node --test tests/"
+    "serve": "node tests/fixtures/server.mjs",
+    "check": "node --check src/cli.mjs && node --check src/run.mjs && node --check src/checks.mjs && node --check src/report.mjs && node --check src/redact.mjs && node --check src/server.mjs && node --check tests/fixtures/server.mjs && node --check scripts/screenshots.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
+    "prepublishOnly": "npm run check"
   },
   "dependencies": {
     "@axe-core/playwright": "4.14.0",
-    "playwright": "1.64.0"
+    "axe-core": "4.14.0",
+    "playwright": "1.64.0",
+    "playwright-core": "1.64.0"
+  },
+  "devDependencies": {
+    "marked": "18.4.5"
   }
 }

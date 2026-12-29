@@ -2,7 +2,7 @@
 // Browsers: MELIORA_TEST_BROWSERS (default chromium), e.g. MELIORA_TEST_BROWSERS=chromium,firefox,webkit npm test
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {execFile} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -48,12 +48,17 @@ test('good pages pass every check, in English and in Hebrew (RTL)', async () => 
   for (const r of report.results) assert.equal(r.status, 'pass', `${r.url} ${r.browser} ${r.check}`);
   const he = report.results.find(r => r.url.endsWith('he.html'));
   assert.deepEqual([he.meta.lang, he.meta.dir], ['he', 'rtl']);
-  assert.match(stdout, /Made by Meliora Novotech Ltd/);
+  assert.match(stdout, /^Made by Meliora \(https:\/\/melioranovotech\.com\)$/m);
 });
 
 test('settled page: the button fading in over 1.5s is scanned after the fade', async () => {
   const {report} = await check(['good.html', '--checks', 'axe-light']);
   for (const r of report.results) assert.deepEqual(ids(r), []);
+});
+
+test('settled page: a fade made with element.animate() is waited for too', async () => {
+  const {code, stdout} = await check(['fade.html', '--checks', 'axe']);
+  assert.equal(code, 0, stdout);
 });
 
 test('keyboard: Tab order, radio groups as one stop, closed <details> skipped', async () => {
@@ -92,6 +97,38 @@ test('keyboard: trap, unreachable link, click-only elements, missing focus ring'
   }
 });
 
+test('keyboard: patterns that work are not reported', async () => {
+  const {code, report, stdout} = await check(['patterns.html', '--checks', 'keyboard']);
+  assert.equal(code, 0, stdout);
+  for (const r of results(report, 'keyboard')) {
+    assert.equal(r.meta.stops.at(-1).target, '#end', r.browser);   // it got past the date, the player and the long frame
+    assert.deepEqual(r.warnings, []);
+  }
+});
+
+test('keyboard: starts at the top with autofocus and with a #part in the address', async () => {
+  const {code, report, stdout} = await check(['autofocus.html', 'autofocus.html#results', '--checks', 'keyboard']);
+  assert.equal(code, 0, stdout);
+  for (const r of results(report, 'keyboard')) assert.deepEqual(r.meta.stops.map(s => s.text), ['Before the field', 'Search', 'After the field'], `${r.url} ${r.browser}`);
+});
+
+test('keyboard: with a modal dialog open, only the dialog is checked, and the report says so', async () => {
+  const {code, report, md, stdout} = await check(['modal.html', '--checks', 'keyboard']);
+  assert.equal(code, 0, stdout);
+  for (const r of results(report, 'keyboard')) assert.deepEqual(r.meta.stops.map(s => s.text), ['Accept', 'Reject'], r.browser);
+  assert.match(md, /### Notes\n\n- `\/modal\.html` · \w+ · Keyboard: A modal dialog was open/);
+});
+
+test('keyboard: click-only elements inside <main tabindex="-1">, dropped focus, and a trap at the end of the page', async () => {
+  const {report} = await check(['missed.html', '--checks', 'keyboard']);
+  for (const r of results(report, 'keyboard')) {
+    const find = id => r.findings.find(f => f.id === id)?.items.map(i => i.target);
+    assert.deepEqual(find('not-focusable'), ['#card-in-main', '#no-href'], r.browser);
+    assert.deepEqual(find('unreachable'), ['#drops-focus'], r.browser);
+    assert.deepEqual(find('keyboard-trap'), ['#editor'], r.browser);
+  }
+});
+
 test('reflow: sideways scroll at 320px and text cut off at 200% text, LTR and RTL', async () => {
   const {report} = await check(['reflow.html', 'reflow-he.html', '--checks', 'reflow']);
   const at = (page, check) => report.results.filter(r => r.url.endsWith('/' + page) && r.check === check);
@@ -105,6 +142,19 @@ test('reflow: sideways scroll at 320px and text cut off at 200% text, LTR and RT
     assert.match(r.findings[0].items[0].detail, /from -\d+px/);
   }
   for (const r of at('reflow-he.html', 'reflow:1280@200')) assert.equal(r.status, 'pass');
+});
+
+test('reflow: decoration that sticks out and shortened titles are fine; a field that is cut off is not', async () => {
+  const {report} = await check(['reflow-ok.html', 'reflow-field.html', '--checks', 'reflow', '--reflow', '320']);
+  for (const r of report.results) {
+    if (r.url.endsWith('reflow-ok.html')) assert.equal(r.status, 'pass', r.browser);
+    else assert.deepEqual(r.findings.map(f => [f.id, f.items.map(i => i.target)]), [['text-cut-off', ['#wide']]], r.browser);
+  }
+});
+
+test('reflow: text that grows with a transition is measured at its final size', async () => {
+  const {report} = await check(['grow.html', '--checks', 'reflow', '--reflow', '1280@200']);
+  for (const r of report.results) assert.deepEqual(ids(r), ['text-cut-off'], r.browser);
 });
 
 test('wait-until: a page that becomes ready later is checked once it is ready', async () => {
@@ -134,7 +184,7 @@ test('the report: Markdown table and problems, JSON, exit code 0 with --no-fail'
   assert.match(md, /\| `\/he\.html`( · \w+)? \| ✅ \|/);
   assert.match(md, /\*\*keyboard-trap\*\*/);
   assert.match(md, /<summary>\/he\.html · \w+: \d+ stops<\/summary>/);
-  assert.match(md, /Made by Meliora Novotech Ltd · \[melioranovotech\.com\]\(https:\/\/melioranovotech\.com\)/);
+  assert.match(md, /Made by \[Meliora\]\(https:\/\/melioranovotech\.com\)/);
 });
 
 test('GitHub: step summary, outputs and annotations', async () => {
@@ -152,6 +202,30 @@ test('a page that does not load is a failure, not a pass', async () => {
   assert.match(report.results[0].error, /HTTP 404/);
 });
 
+test('a page that hangs does not hold up the job', async () => {
+  const {code, report} = await check(['hang.html', '--checks', 'keyboard', '--timeout', '1', '--browsers', 'chromium']);
+  assert.equal(code, 1);
+  assert.match(report.results[0].error, /did not finish within 10 seconds/);
+});
+
+test('a redirect is shown, so a sign-in page is not taken for the page behind it', async () => {
+  const {md, stdout} = await check(['account.html', '--checks', 'axe-light']);
+  assert.match(stdout, /account\.html → http:\S+\/he\.html/);
+  assert.match(md, /`\/account\.html` → `\/he\.html`/);
+});
+
+test('private details stay out of the report, and page text cannot give GitHub commands', async () => {
+  const address = new URL(base);
+  Object.assign(address, {username: 'made-up-user', password: 'made-up-login'});
+  const {stdout, md, report} = await check(['private.html?token=made-up-query', '--base-url', address.href, '--start', 'KEY=made-up-key true', '--checks', 'axe-light keyboard'], {GITHUB_ACTIONS: 'true'});
+  for (const r of results(report, 'axe-light')) assert.deepEqual(ids(r), ['image-alt', 'label']);
+  for (const [name, content] of Object.entries({md, json: JSON.stringify(report)})) assert.doesNotMatch(content, /made-up/, name);
+  assert.doesNotMatch(stdout.replace(/not running ".*"/, ''), /made-up/);
+  assert.doesNotMatch(stdout, /^\s*::error title=from the page/m);
+  const [, token] = stdout.match(/^::stop-commands::([\w-]{36})$/m);
+  assert.ok(stdout.indexOf('image-alt') > stdout.indexOf(token) && stdout.indexOf(`::${token}::`) > stdout.indexOf('image-alt'));
+});
+
 test('--start runs the site, waits for it and stops it afterwards', async () => {
   const port = server.address().port + 1;
   const fixtures = fileURLToPath(new URL('./fixtures/server.mjs', import.meta.url));
@@ -161,10 +235,54 @@ test('--start runs the site, waits for it and stops it afterwards', async () => 
   await assert.rejects(fetch(`http://127.0.0.1:${port}/good.html`));
 });
 
+const running = async port => { try { await fetch(`http://127.0.0.1:${port}/good.html`); return true; } catch { return false; } };
+const fixture = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+
+test('--start in the background, and a server that ignores the first signal, are stopped too', async () => {
+  const port = server.address().port + 2;
+  const {code, stdout, stderr} = await check(['--base-url', `http://127.0.0.1:${port}`, '--start', `(sleep 1; exec "${process.execPath}" "${fixture('stubborn.mjs')}" ${port}) &`, '/good.html', '--checks', 'axe-light']);
+  assert.equal(code, 0, stdout + stderr);
+  assert.equal(await running(port), false);
+});
+
+test('Ctrl+C while the site is still starting stops it', async () => {
+  const port = server.address().port + 3;
+  const child = spawn(process.execPath, [cli, '--base-url', `http://127.0.0.1:${port}/slow/`, '--start', `sleep 2; "${process.execPath}" "${fixture('server.mjs')}" ${port}`], {stdio: ['ignore', 'pipe', 'inherit']});
+  await new Promise(resolve => child.stdout.on('data', data => { if (/Starting the site/.test(data)) resolve(); }));
+  child.kill('SIGINT');
+  assert.equal(await new Promise(resolve => child.on('exit', resolve)), 130);
+  await new Promise(resolve => setTimeout(resolve, 3000));
+  assert.equal(await running(port), false);
+});
+
+test('a site that stops by itself: its last output is shown', async () => {
+  const port = server.address().port + 4;
+  const start = `"${process.execPath}" "${fixture('server.mjs')}" ${port} & sleep 2; echo "out of memory"; kill $!`;
+  const {code, stdout} = await check(['--base-url', `http://127.0.0.1:${port}`, '--start', start, '/good.html', '/he.html', '--concurrency', '1', '--browsers', 'chromium']);
+  assert.equal(code, 1);
+  assert.match(stdout, /The site stopped by itself during the checks\. Its last output:\n(.*\n)*out of memory/);
+});
+
+test('addresses: commas inside them, a base address with a path, duplicates', async () => {
+  const nowhere = 'http://127.0.0.1:9';   // nothing answers there, which is fast
+  const pages = async (...args) => {
+    const {report} = await check(['--base-url', `${nowhere}/project`, '--checks', 'axe-light', ...args]);
+    return report.results.filter(r => r.browser === report.results[0].browser).map(r => r.url.replace(nowhere, ''));
+  };
+  assert.deepEqual(await pages(), ['/project/']);
+  assert.deepEqual(await pages('--urls', '/list?ids=1,2, /a,/b\n/a c.html'), ['/project/list?ids=1,2', '/project/a', '/project/b', '/project/c.html']);
+});
+
 test('usage errors exit with 2 and say what is wrong', async () => {
-  for (const [args, message] of [[['--browsers', 'edge'], /Unknown browser "edge"/], [['--checks', 'colors'], /Unknown check "colors"/], [['--reflow', '320@900'], /Reflow case/], [['--frobnicate'], /Unknown option/]]) {
+  for (const [args, message] of [[['--browsers', 'edge'], /Unknown browser "edge"/], [['--checks', 'colors'], /Unknown check "colors"/], [['--reflow', '320@900'], /Reflow case/], [['--frobnicate'], /Unknown option/],
+    [['--tags', 'wcag2aaaa'], /no rules with the tag wcag2aaaa/], [['--disable-rules', 'colour'], /no rule "colour"/], [['--base-url', 'http://'], /--base-url must be/]]) {
     const {code, stderr} = await check(['good.html', ...args]);
     assert.equal(code, 2);
     assert.match(stderr, message);
   }
+});
+
+test('a selector that is not valid, in exclude, is an error in every check', async () => {
+  const {report} = await check(['good.html', '--exclude', '..widget', '--checks', 'axe-light keyboard']);
+  for (const r of report.results) assert.match(r.error, /"\.\.widget" \(exclude\) is not a valid CSS selector/);
 });

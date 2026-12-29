@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard patterns that work</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="patterns.css">
+<script src="patterns.js" defer></script>
+</head>
+<body><main>
+  <h1>Keyboard patterns that work</h1>
+  <nav aria-label="Sections"><a aria-current="page">This page</a> <a href="#dates">Dates</a> <a role="link" aria-disabled="true">Not yet</a></nav>
+  <p id="dates"><label>Day <input type="date"></label> <label>Hour <input type="time"></label></p>
+  <p><audio controls aria-label="A recording"></audio></p>
+  <fieldset disabled><legend>Not available</legend><label>Code <input></label> <button type="button">Apply</button></fieldset>
+  <p><label><input type="checkbox" class="hidden-box"><span class="box">Custom checkbox</span></label></p>
+  <p><label for="plain">Only a text cursor</label> <input id="plain" class="no-ring"></p>
+  <p><button type="button" class="slow-ring">The ring fades in</button> <a href="#dates" class="no-ring inner-ring"><span>The ring is on the text inside</span></a></p>
+  <div role="toolbar" aria-label="Tools" tabindex="0" id="toolbar"><button type="button" tabindex="-1">Cut</button> <button type="button" tabindex="-1">Copy</button></div>
+  <fancy-button tabindex="0"></fancy-button>
+  <iframe src="frame.html" title="A long list of links"></iframe>
+  <iframe src="empty.html" title="Nothing to focus"></iframe>
+  <p><a href="#dates" id="end">The end</a></p>
+</main></body>
+</html>

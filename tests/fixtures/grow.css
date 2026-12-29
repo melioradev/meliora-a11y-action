@@ -1,0 +1,2 @@
+.clipped { overflow: hidden; }
+.slow { white-space: nowrap; font-size: 20px; transition: font-size 1s; }
