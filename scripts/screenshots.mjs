@@ -7,14 +7,15 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {marked} from 'marked';
+import {serve} from '../tests/fixtures/server.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.join(root, 'docs/screenshots');
 const dir = await mkdtemp(path.join(tmpdir(), 'meliora-a11y-'));
 
 const run = (...args) => new Promise(resolve => {
-  execFile(process.execPath, [path.join(root, 'src/cli.mjs'), '--start', 'node tests/fixtures/server.mjs 8799', '--base-url', 'http://127.0.0.1:8799', '--concurrency', '2', '--report-dir', dir, ...args],
-    {cwd: root, env: {...process.env, GITHUB_ACTIONS: '', GITHUB_STEP_SUMMARY: '', GITHUB_OUTPUT: '', NO_COLOR: '', FORCE_COLOR: '1'}}, (error, stdout) => resolve(stdout));
+  execFile(process.execPath, [path.join(root, 'src/cli.mjs'), '--base-url', 'http://127.0.0.1:8799', ...args],
+    {cwd: dir, env: {...process.env, GITHUB_ACTIONS: '', GITHUB_STEP_SUMMARY: '', GITHUB_OUTPUT: '', NO_COLOR: '', FORCE_COLOR: '1'}}, (error, stdout) => resolve(stdout));
 });
 
 const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -46,13 +47,14 @@ const TERMINAL = `
   .bold { font-weight: 700; } .dim { color: #a3adc2; } .red { color: #ff8f8f; } .green { color: #7fd99a; } .prompt { color: #8ab4f8; }`;
 
 let browser;
+const server = await serve(8799);
 try {
   await mkdir(out, {recursive: true});
   await run('/good.html', '/he.html', '/dark.html', '/keyboard.html', '/reflow.html');
-  const report = await readFile(path.join(dir, 'report.md'), 'utf8');
+  const report = await readFile(path.join(dir, 'a11y-report/report.md'), 'utf8');
   const args = ['/he.html', '/dark.html', '/keyboard.html'];
   const log = await run(...args);
-  // From the first page of the report on: the lines before it are the progress, those after the credit name the files.
+  // From the first page of the report to the credit. An … stands for the progress lines before it.
   const lines = log.split('\n');
   const from = lines.findIndex((line, i) => line === '' && /he\.html/.test(lines[i + 1]));
   const to = lines.findIndex(line => /Made by Meliora/.test(line));
@@ -68,8 +70,9 @@ try {
     await context.close();
   };
   await shoot('job-summary', page(REPORT, `<main>${marked.parse(report)}</main>`), 'h4 >> nth=2');
-  await shoot('terminal', page(TERMINAL, `<pre><span class="prompt">$</span> npx meliora-a11y-action --base-url http://127.0.0.1:8799 ${args.join(' ')}\n${terminal(lines.slice(from, to + 1).join('\n'))}</pre>`));
+  await shoot('terminal', page(TERMINAL, `<pre><span class="prompt">$</span> npx meliora-a11y-action --base-url http://127.0.0.1:8799 ${args.join(' ')}\n<span class="dim">…</span>\n${terminal(lines.slice(from, to + 1).join('\n'))}</pre>`));
 } finally {
   await browser?.close();
+  server.close();
   await rm(dir, {recursive: true, force: true});
 }

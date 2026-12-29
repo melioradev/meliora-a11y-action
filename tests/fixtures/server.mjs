@@ -13,6 +13,7 @@ export function serve(port = 0) {
   const server = createServer(async (request, response) => {
     let file = decodeURIComponent(new URL(request.url, 'http://x').pathname);
     if (file === '/account.html') { response.writeHead(302, {Location: '/he.html'}).end(); return; }   // as a page behind a sign-in does
+    if (file === '/never.woff2') return;   // no answer, ever
     if (file.endsWith('/')) file += 'index.html';
     const full = path.join(root, path.normalize(file));
     if (!full.startsWith(root + path.sep) || full.endsWith('.mjs')) { response.writeHead(404).end('Not found'); return; }

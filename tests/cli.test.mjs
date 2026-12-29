@@ -63,6 +63,11 @@ test('settled page: a fade made with element.animate() is waited for too', async
   assert.equal(code, 0, stdout);
 });
 
+test('settled page: a font that never arrives does not hold up the check', async () => {
+  const {code, stdout} = await check(['font.html', '--checks', 'axe-light', '--timeout', '20']);
+  assert.equal(code, 0, stdout);
+});
+
 test('keyboard: Tab order, radio groups as one stop, closed <details> skipped', async () => {
   const {report} = await check(['good.html', '--checks', 'keyboard']);
   for (const r of results(report, 'keyboard')) {
@@ -131,6 +136,12 @@ test('keyboard: click-only elements inside <main tabindex="-1">, dropped focus, 
   }
 });
 
+test('keyboard: a trap in an excluded part is a note, not a problem', async () => {
+  const {code, report, stdout} = await check(['keyboard.html', '--checks', 'keyboard', '--exclude', '#trap\n#clickable-card\n#fake-button\n#no-ring']);
+  assert.equal(code, 0, stdout);
+  for (const r of results(report, 'keyboard')) assert.match(r.warnings[0], /Focus stayed in an excluded part of the page \(#trap\)/);
+});
+
 test('reflow: sideways scroll at 320px and text cut off at 200% text, LTR and RTL', async () => {
   const {report} = await check(['reflow.html', 'reflow-he.html', '--checks', 'reflow']);
   const at = (page, check) => report.results.filter(r => r.url.endsWith('/' + page) && r.check === check);
@@ -154,6 +165,14 @@ test('reflow: decoration that sticks out and shortened titles are fine; a field 
   }
 });
 
+test('reflow: names the box that is too wide, not a fixed menu off the screen; ignores a rounding error', async () => {
+  const {report} = await check(['reflow-wide.html', 'reflow-round.html', '--checks', 'reflow', '--reflow', '320']);
+  for (const r of report.results) {
+    if (r.url.endsWith('reflow-round.html')) assert.equal(r.status, 'pass', r.browser);
+    else assert.deepEqual(r.findings[0].items.map(i => i.target), ['body > main > div.fixed-box:nth-of-type(2)'], r.browser);
+  }
+});
+
 test('reflow: text that grows with a transition is measured at its final size', async () => {
   const {report} = await check(['grow.html', '--checks', 'reflow', '--reflow', '1280@200']);
   for (const r of report.results) assert.deepEqual(ids(r), ['text-cut-off'], r.browser);
@@ -173,7 +192,8 @@ test('exclude, disable-rules and custom reflow cases', async () => {
   assert.equal(excluded.code, 0, excluded.stdout);
   const disabled = await check(['dark.html', '--checks', 'axe-dark', '--disable-rules', 'color-contrast']);
   assert.equal(disabled.code, 0);
-  const custom = await check(['good.html', '--checks', 'reflow', '--reflow', '375@200,320']);
+  const custom = await check(['good.html', '--checks', 'reflow', '--reflow', '375@200,320,320@100']);
+  assert.equal(custom.report.results.length, 2 * browsers.split(',').length);   // 320 and 320@100 are the same case
   assert.deepEqual([...new Set(custom.report.results.map(r => r.check))], ['reflow:375@200', 'reflow:320@100']);
 });
 
@@ -285,6 +305,12 @@ test('addresses: commas inside them, a base address with a path, duplicates', as
   };
   assert.deepEqual(await pages(), ['/project/']);
   assert.deepEqual(await pages('--urls', '/list?ids=1,2, /a,/b\n/a c.html'), ['/project/list?ids=1,2', '/project/a', '/project/b', '/project/c.html']);
+});
+
+test('without the browser, the exit code is 2 and the message names the right version', async () => {
+  const {code, stderr} = await check(['good.html'], {PLAYWRIGHT_BROWSERS_PATH: path.join(dir, 'none')});
+  assert.equal(code, 2);
+  assert.match(stderr, /npx playwright@\d+\.\d+\.\d+ install /);
 });
 
 test('usage errors exit with 2 and say what is wrong', async () => {
